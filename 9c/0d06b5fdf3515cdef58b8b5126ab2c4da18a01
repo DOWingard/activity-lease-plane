@@ -1,0 +1,21 @@
+tests/test_auth.py
+  s_5486aedf35e3d3::t_e073acaaff5344 1-65
+src/lease/auth.py
+  s_5486aedf35e3d3::t_9d228c109a8fc7 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.8",
+  "base_commit_sha": "9c0d06b5fdf3515cdef58b8b5126ab2c4da18a01",
+  "prompts": {},
+  "sessions": {
+    "s_5486aedf35e3d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9ebfb12-ad66-4f90-bbf7-3f8053904f30",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Derek Wingard <derekwingard@gmail.com>"
+    }
+  }
+}
