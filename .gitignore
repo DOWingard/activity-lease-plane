@@ -1,0 +1,13 @@
+CONTEXT/
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Local lease DB
+*.db
+*.db-wal
+*.db-shm
