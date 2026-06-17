@@ -2,12 +2,17 @@
 log, and the atomic write-transaction boundary. No lease decisions live here — this
 layer only stores and retrieves rows and exposes BEGIN IMMEDIATE as a context manager.
 
-The connection runs in autocommit mode (isolation_level=None) so the *only* transactions
-are the explicit BEGIN IMMEDIATE blocks the service opens. That makes the
-read-decide-write grant sequence a single, deterministic write transaction rather than
-relying on the driver's implicit transaction handling."""
+Connections are thread-local. A threaded HTTP server handles each request in its own
+thread, and each thread needs its own connection so it can open an independent
+BEGIN IMMEDIATE transaction. Independent connections also make concurrent claims contend
+for SQLite's write lock for real — which, together with the UNIQUE(resource) constraint,
+is what enforces the at-most-one-live-holder invariant under concurrency.
+
+Each connection runs in autocommit mode (isolation_level=None) so the *only* transactions
+are the explicit BEGIN IMMEDIATE blocks the service opens."""
 
 import sqlite3
+import threading
 from contextlib import contextmanager
 
 from lease.core import LeaseRow
@@ -31,6 +36,10 @@ CREATE TABLE IF NOT EXISTS audit (
 
 _LEASE_COLUMNS = "resource, holder, lease_id, granted_at, expires_at"
 
+# How long a writer waits for the write lock before raising, so contending claims block
+# (and exactly one wins) rather than failing fast with "database is locked".
+_BUSY_TIMEOUT_S = 30.0
+
 
 def _to_row(record: sqlite3.Row | None) -> LeaseRow | None:
     if record is None:
@@ -46,12 +55,29 @@ def _to_row(record: sqlite3.Row | None) -> LeaseRow | None:
 
 class Store:
     def __init__(self, db_path: str) -> None:
+        self.db_path = db_path
+        self._local = threading.local()
+        # Apply the schema once up front (and validate the path) on the creating thread.
+        self._connect()
+
+    def _connect(self) -> sqlite3.Connection:
         # autocommit: explicit BEGIN IMMEDIATE blocks are the only transactions.
-        self.conn = sqlite3.connect(db_path, isolation_level=None)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.execute("PRAGMA foreign_keys=ON")
-        self.conn.executescript(SCHEMA)
+        conn = sqlite3.connect(
+            self.db_path, isolation_level=None, timeout=_BUSY_TIMEOUT_S
+        )
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.executescript(SCHEMA)
+        self._local.conn = conn
+        return conn
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._connect()
+        return conn
 
     def get(self, resource: str) -> LeaseRow | None:
         record = self.conn.execute(
@@ -94,15 +120,21 @@ class Store:
     @contextmanager
     def begin_immediate(self):
         """Take the write lock up front (BEGIN IMMEDIATE) so a read-decide-write grant
-        is atomic against any other writer; commit on success, roll back on error."""
-        self.conn.execute("BEGIN IMMEDIATE")
+        is atomic against any other writer; commit on success, roll back on error.
+        A second writer's BEGIN IMMEDIATE blocks here until the first commits or rolls
+        back, so two concurrent claims on one free resource cannot both read it free."""
+        conn = self.conn
+        conn.execute("BEGIN IMMEDIATE")
         try:
             yield
         except BaseException:
-            self.conn.execute("ROLLBACK")
+            conn.execute("ROLLBACK")
             raise
         else:
-            self.conn.execute("COMMIT")
+            conn.execute("COMMIT")
 
     def close(self) -> None:
-        self.conn.close()
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            conn.close()
+            self._local.conn = None
