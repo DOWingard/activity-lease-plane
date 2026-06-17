@@ -1,0 +1,22 @@
+tests/test_integration.py
+  s_5486aedf35e3d3::t_1b3ff664dee021 1-68,70-73,78-83,91-161
+  s_5486aedf35e3d3::t_a2129d4904e315 69,74-77,84-90
+src/lease/server.py
+  s_5486aedf35e3d3::t_aab6e8f3199be1 162-169,176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.8",
+  "base_commit_sha": "2d51e9044b5798a076133194ee628f64d7a83330",
+  "prompts": {},
+  "sessions": {
+    "s_5486aedf35e3d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9ebfb12-ad66-4f90-bbf7-3f8053904f30",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Derek Wingard <derekwingard@gmail.com>"
+    }
+  }
+}
