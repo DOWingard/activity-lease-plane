@@ -159,13 +159,21 @@ _ROUTES = {
 }
 
 
+class _LeaseHTTPServer(ThreadingHTTPServer):
+    # A fleet of agents may open many connections at once; a deep listen backlog keeps
+    # bursts of concurrent claims from being reset before they are accepted.
+    request_queue_size = 128
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 def make_server(
     service: LeaseService,
     tokens: Mapping[str, str],
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
 ) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((host, port), build_handler(service, tokens))
+    return _LeaseHTTPServer((host, port), build_handler(service, tokens))
 
 
 def main(
