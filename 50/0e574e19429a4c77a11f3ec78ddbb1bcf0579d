@@ -1,0 +1,22 @@
+src/lease/service.py
+  s_5486aedf35e3d3::t_42296bcb880ea4 1-99
+tests/test_service.py
+  s_5486aedf35e3d3::t_6e0775c45971fd 1-104,111-194
+  s_5486aedf35e3d3::t_f5114f90382463 105-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.8",
+  "base_commit_sha": "500e574e19429a4c77a11f3ec78ddbb1bcf0579d",
+  "prompts": {},
+  "sessions": {
+    "s_5486aedf35e3d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9ebfb12-ad66-4f90-bbf7-3f8053904f30",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Derek Wingard <derekwingard@gmail.com>"
+    }
+  }
+}
