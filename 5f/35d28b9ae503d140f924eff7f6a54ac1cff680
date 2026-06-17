@@ -1,0 +1,23 @@
+pyproject.toml
+  s_5486aedf35e3d3::t_4da5f9ecc16f02 10-11
+README.md
+  s_5486aedf35e3d3::t_6e27824991f3d7 1-200
+LICENSE
+  s_5486aedf35e3d3::t_0c7e867c772289 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.8",
+  "base_commit_sha": "5f35d28b9ae503d140f924eff7f6a54ac1cff680",
+  "prompts": {},
+  "sessions": {
+    "s_5486aedf35e3d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9ebfb12-ad66-4f90-bbf7-3f8053904f30",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Derek Wingard <derekwingard@gmail.com>"
+    }
+  }
+}
