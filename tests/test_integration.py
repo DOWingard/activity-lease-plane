@@ -1,19 +1,20 @@
 """Cross-cutting guarantees exercised against the fully assembled system: exactly one
-grant under concurrent claims (through the real HTTP server), and lease durability across
-a service restart (through a real on-disk database)."""
+grant when many overlapping *set* claims race through the real HTTP server, all grants when
+the sets are disjoint, and set-lease durability across a service restart through a real
+on-disk database. No auth — the service is loopback-open."""
 
 import json
 import tempfile
 import threading
 import unittest
-import urllib.request
 from pathlib import Path
+from urllib.request import Request, urlopen
 
+from lease.core import Conflict, Granted
 from lease.server import make_server
 from lease.service import LeaseService
 from lease.store import Store
 
-TOKENS = {f"tok-{i}": f"seat-{i}" for i in range(64)}
 FIXED_NOW = 1_000_000.0
 
 
@@ -30,24 +31,23 @@ class SeqIds:
             return f"lid-{self._n}"
 
 
-def post_claim(base, resource, holder, token, ttl_s=3600):
-    body = json.dumps({"resource": resource, "holder": holder, "ttl_s": ttl_s}).encode()
-    req = urllib.request.Request(base + "/claim", data=body, method="POST")
+def post_claim(base, resources, holder, ttl_s=3600):
+    body = json.dumps({"resources": resources, "holder": holder, "ttl_s": ttl_s}).encode()
+    req = Request(base + "/claim", data=body, method="POST")
     req.add_header("Content-Type", "application/json")
-    req.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(req, timeout=10) as resp:
+    with urlopen(req, timeout=10) as resp:
         return json.loads(resp.read())
 
 
-class TestConcurrency(unittest.TestCase):
+class ServerHarness(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.db_path = str(Path(self._tmp.name) / "leases.db")
         self.store = Store(self.db_path)
-        # Fixed clock so every concurrent claim is unambiguously within TTL; the only
-        # thing under test is the at-most-one-grant invariant, not expiry timing.
+        # Fixed clock so every concurrent claim is unambiguously within TTL; only the
+        # at-most-one-grant invariant is under test, not expiry timing.
         svc = LeaseService(self.store, now=lambda: FIXED_NOW, new_id=SeqIds())
-        self.httpd = make_server(svc, TOKENS, host="127.0.0.1", port=0)
+        self.httpd = make_server(svc, host="127.0.0.1", port=0)
         self.thread = threading.Thread(
             target=lambda: self.httpd.serve_forever(poll_interval=0.02), daemon=True
         )
@@ -62,17 +62,15 @@ class TestConcurrency(unittest.TestCase):
         self.store.close()
         self._tmp.cleanup()
 
-    def test_concurrent_claims_single_grant(self):
-        n = 32
+    def _run_concurrent(self, n, resources_for):
         barrier = threading.Barrier(n)
         results = [None] * n
         errors = [None] * n
 
         def worker(i):
-            # Release all threads simultaneously to maximise contention on one resource.
-            barrier.wait()
+            barrier.wait()  # release all threads at once to maximise contention
             try:
-                results[i] = post_claim(self.base, "src/shared.py", f"seat-{i}", f"tok-{i}")
+                results[i] = post_claim(self.base, resources_for(i), f"seat-{i}")
             except Exception as exc:  # capture so a dropped/errored request fails the test
                 errors[i] = repr(exc)
 
@@ -81,42 +79,59 @@ class TestConcurrency(unittest.TestCase):
             t.start()
         for t in threads:
             t.join(timeout=15)
-
-        # Every claim must get a clean answer: contention must serialize, not error out
-        # (e.g. "database is locked") or drop the connection.
-        self.assertEqual(
-            [e for e in errors if e], [], f"some claims errored under contention: {errors}"
-        )
+        self.assertEqual([e for e in errors if e], [], f"claims errored under contention: {errors}")
         self.assertTrue(all(r is not None for r in results))
+        return results
 
-        granted = [r for r in results if r and r.get("granted") is True]
-        conflicted = [r for r in results if r and r.get("granted") is False]
+
+class TestConcurrency(ServerHarness):
+    def test_concurrent_overlapping_set_claims_single_grant(self):
+        # Each thread claims a set sharing one contended resource plus a private one.
+        # The set claim is all-or-nothing, so only the thread that wins the shared
+        # resource grants its whole set; every other thread conflicts entirely.
+        n = 32
+        results = self._run_concurrent(n, lambda i: ["src/shared.py", f"src/t{i}.py"])
+
+        granted = [r for r in results if r.get("granted") is True]
+        conflicted = [r for r in results if r.get("granted") is False]
         self.assertEqual(len(granted), 1, f"expected exactly one grant, got {len(granted)}")
         self.assertEqual(len(conflicted), n - 1)
 
-        # The DB itself must hold exactly one live row for the resource.
+        # The DB holds exactly one live row (one holder) for the shared resource.
         live = self.store.active(FIXED_NOW)
-        rows_for_resource = [r for r in live if r.resource == "src/shared.py"]
-        self.assertEqual(len(rows_for_resource), 1)
+        shared_rows = [r for r in live if r.resource == "src/shared.py"]
+        self.assertEqual(len(shared_rows), 1)
 
-        # Every conflict must name the single winning holder.
-        winner = granted[0]["lease_id"]
-        winning_holder = rows_for_resource[0].holder
+        winner = granted[0]
+        winning_holder = shared_rows[0].holder
+        self.assertEqual(winner["lease_id"], shared_rows[0].lease_id)
+        self.assertIn("src/shared.py", winner["resources"])
+        # Every conflict must name the shared resource, blocked by the single winner.
         for c in conflicted:
-            self.assertEqual(c["holder"], winning_holder)
-        self.assertEqual(rows_for_resource[0].lease_id, winner)
+            blockers = {b["resource"]: b["holder"] for b in c["conflicts"]}
+            self.assertIn("src/shared.py", blockers)
+            self.assertEqual(blockers["src/shared.py"], winning_holder)
+
+    def test_concurrent_disjoint_set_claims_all_grant(self):
+        # No two sets overlap, so every claim must be granted in full.
+        n = 16
+        results = self._run_concurrent(n, lambda i: [f"a{i}.py", f"b{i}.py"])
+        self.assertTrue(all(r.get("granted") is True for r in results))
+        # Two rows per lease, n leases, all live.
+        self.assertEqual(len(self.store.active(FIXED_NOW)), 2 * n)
 
 
 class TestDurability(unittest.TestCase):
-    def test_lease_survives_restart(self):
+    def test_set_lease_survives_restart_within_ttl(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         db_path = str(Path(tmp.name) / "leases.db")
 
-        # Instance A grants a lease at a fixed time with a generous TTL.
+        # Instance A grants a two-resource set at a fixed time with a generous TTL.
         store_a = Store(db_path)
         svc_a = LeaseService(store_a, now=lambda: 1000.0, new_id=lambda: "lid-A")
-        grant = svc_a.claim("src/foo.py", "seat-a", ttl_s=600.0)  # expires at 1600
+        grant = svc_a.claim(["src/foo.py", "src/bar.py"], "seat-a", ttl_s=600.0)  # expires 1600
+        self.assertIsInstance(grant, Granted)
         self.assertEqual(grant.expires_at, 1600.0)
         store_a.close()  # simulate a full service shutdown
 
@@ -124,35 +139,32 @@ class TestDurability(unittest.TestCase):
         store_b = Store(db_path)
         self.addCleanup(store_b.close)
         svc_b = LeaseService(store_b, now=lambda: 1300.0)  # still < 1600
-        # A different holder must still be blocked, proving the lease persisted.
+        # Both resources of the set must still block a different holder.
         self.assertTrue(svc_b.check("src/foo.py", "seat-b"))
-        # And a competing claim must conflict, naming the original holder.
-        from lease.core import Conflict
-
-        result = svc_b.claim("src/foo.py", "seat-b", ttl_s=600.0)
+        self.assertTrue(svc_b.check("src/bar.py", "seat-b"))
+        # A competing claim on either must conflict, naming the original holder.
+        result = svc_b.claim(["src/foo.py"], "seat-b", ttl_s=600.0)
         self.assertIsInstance(result, Conflict)
-        self.assertEqual(result.holder, "seat-a")
-        self.assertEqual(result.expires_at, 1600.0)
+        self.assertEqual(result.conflicts[0].holder, "seat-a")
+        self.assertEqual(result.conflicts[0].expires_at, 1600.0)
 
-    def test_lease_does_not_survive_past_ttl_after_restart(self):
-        # Companion to the durability test: after restart but *past* TTL, the lease is
-        # free again — proving expiry is computed from the stored absolute deadline.
+    def test_set_lease_expires_past_ttl_after_restart(self):
+        # Companion: after restart but past TTL, the whole set is free — proving expiry is
+        # computed from the stored absolute deadline, not from process lifetime.
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         db_path = str(Path(tmp.name) / "leases.db")
 
         store_a = Store(db_path)
         svc_a = LeaseService(store_a, now=lambda: 1000.0, new_id=lambda: "lid-A")
-        svc_a.claim("src/foo.py", "seat-a", ttl_s=600.0)  # expires at 1600
+        svc_a.claim(["src/foo.py", "src/bar.py"], "seat-a", ttl_s=600.0)  # expires 1600
         store_a.close()
 
         store_b = Store(db_path)
         self.addCleanup(store_b.close)
         svc_b = LeaseService(store_b, now=lambda: 1700.0)  # past expiry
         self.assertFalse(svc_b.check("src/foo.py", "seat-b"))
-        from lease.core import Granted
-
-        result = svc_b.claim("src/foo.py", "seat-b", ttl_s=600.0)
+        result = svc_b.claim(["src/foo.py", "src/bar.py"], "seat-b", ttl_s=600.0)
         self.assertIsInstance(result, Granted)
         self.assertEqual(result.holder, "seat-b")
 
