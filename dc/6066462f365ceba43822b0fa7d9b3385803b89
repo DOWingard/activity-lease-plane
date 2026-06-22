@@ -1,0 +1,19 @@
+README.md
+  s_c40f6298589cf4::t_326356f9cbed6e 3,7-9,27,41,45-59,61,63-73,77,80,86,89,92-97,100-103,109,123,126,129,132,146,149,154-155,159,165,176,179-196,200,202-212,214-218,220-222,224,228-233,236-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "dc6066462f365ceba43822b0fa7d9b3385803b89",
+  "prompts": {},
+  "sessions": {
+    "s_c40f6298589cf4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df5d8981-458a-4458-ba8c-c4fcd39d70ec",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Derek Wingard <derekwingard@gmail.com>"
+    }
+  }
+}
