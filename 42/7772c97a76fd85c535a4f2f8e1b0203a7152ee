@@ -1,0 +1,27 @@
+tests/test_server.py
+  s_c40f6298589cf4::t_dd0ccc1d06e355 57,59,61
+  s_c40f6298589cf4::t_309c504e322c63 11-12
+  s_c40f6298589cf4::t_de71b295ad2529 40,43,46
+  s_c40f6298589cf4::t_c8e718231a7c05 1-3,14,36-38,55-56,58,60,62-64,71-72,74,91-94,98,101-102,104,109-112,115-122,125-127,129-137,139-148,150-164,167,170,174-186,192-194,199-202,204,206,208-209,211-215,217-220,224,237,242,245,247,254-255,257
+src/lease/server.py
+  s_c40f6298589cf4::t_ca4edfa3f98de8 1-3,5-11,19,38-50,78-79,81-84,87-89,108-111,113,116,118-123,128-132,154-170,186,194-269,284,291-293,298
+  s_c40f6298589cf4::t_94836db85f3edf 80
+src/lease/__main__.py
+  s_c40f6298589cf4::t_78823cdc8e1d29 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "427772c97a76fd85c535a4f2f8e1b0203a7152ee",
+  "prompts": {},
+  "sessions": {
+    "s_c40f6298589cf4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df5d8981-458a-4458-ba8c-c4fcd39d70ec",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Derek Wingard <derekwingard@gmail.com>"
+    }
+  }
+}
