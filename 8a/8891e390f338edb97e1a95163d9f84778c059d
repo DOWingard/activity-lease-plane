@@ -1,0 +1,19 @@
+tests/test_integration.py
+  s_c40f6298589cf4::t_bb0f3a02e36c39 2-4,11,13,34-36,38,42,47-48,50,65,71,73,82,84-93,95-96,100,102-109,111-121,125,130,133-134,142,144-146,148-149,151-153,160,167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "8a8891e390f338edb97e1a95163d9f84778c059d",
+  "prompts": {},
+  "sessions": {
+    "s_c40f6298589cf4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df5d8981-458a-4458-ba8c-c4fcd39d70ec",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Derek Wingard <derekwingard@gmail.com>"
+    }
+  }
+}
