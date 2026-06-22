@@ -1,4 +1,4 @@
-"""Entrypoint: `python -m lease`. Delegates to the fail-fast `main` in the server shell."""
+"""Entrypoint: `python -m lease`. Delegates to `main` in the server shell."""
 
 import sys
 
